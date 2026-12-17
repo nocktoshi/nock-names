@@ -32,7 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-const API_BASE = "https://api.nocknames.com";
+const API_BASE = "https://api.nns.id";
 const PAYMENT_ADDRESS = "8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5";
 
 function methodClasses(method) {
