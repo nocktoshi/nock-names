@@ -1,5 +1,6 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { TxBuilder } from "@nockchain/rose-wasm";
 import { useRegistrationFlow } from "./use-registration-flow";
 
 const mockPostRegister = vi.fn();
@@ -10,7 +11,9 @@ vi.mock("@/api", () => ({
 function buildWasmMock() {
   class TxBuilder {
     constructor() {}
-    simpleSpend() {}
+    simpleSpend(...args) {
+      TxBuilder.lastCall = args;
+    }
     build() {
       return {
         id: { value: "tx123" },
@@ -99,6 +102,29 @@ describe("useRegistrationFlow", () => {
 
     expect(result.current.status).toBe("failed");
     expect(result.current.statusText).toContain("connect your wallet");
+  });
+
+  it("pays the treasury without attaching a memo", async () => {
+    TxBuilder.lastCall = undefined;
+    mockPostRegister.mockResolvedValue({
+      status: "pending",
+      name: "good.nock",
+      address: "addr123",
+    });
+
+    const { result } = renderHook(() =>
+      useRegistrationFlow({ provider, rpcClient })
+    );
+
+    await act(async () => {
+      await result.current.registerDomain("good.nock", "addr123");
+    });
+
+    expect(TxBuilder.lastCall).toHaveLength(8);
+    expect(TxBuilder.lastCall[4]).toBeUndefined();
+    expect(TxBuilder.lastCall[6]).toBe(false);
+    expect(TxBuilder.lastCall[7]).toBeUndefined();
+    expect(TxBuilder.lastCall).not.toContain("good.nock");
   });
 
   it("sets pending status after successful send", async () => {
