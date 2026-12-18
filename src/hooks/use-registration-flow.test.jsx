@@ -1,7 +1,20 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { TxBuilder } from "@nockchain/rose-wasm";
 import { useRegistrationFlow } from "./use-registration-flow";
+import { PAYMENT_ADDRESS } from "@/common";
+
+const { mockBuildPayment } = vi.hoisted(() => ({
+  mockBuildPayment: vi.fn(() => ({
+    txId: "tx123",
+    protobuf: "raw-tx",
+    inputNotes: ["note1"],
+    spendConditions: ["sc1"],
+  })),
+}));
+
+vi.mock("@/lib/registration-payment", () => ({
+  buildRegistrationPayment: (...args) => mockBuildPayment(...args),
+}));
 
 const mockPostRegister = vi.fn();
 vi.mock("@/api", () => ({
@@ -9,30 +22,6 @@ vi.mock("@/api", () => ({
 }));
 
 function buildWasmMock() {
-  class TxBuilder {
-    constructor() {}
-    simpleSpend(...args) {
-      TxBuilder.lastCall = args;
-    }
-    build() {
-      return {
-        id: { value: "tx123" },
-        toRawTx: () => ({
-          toProtobuf: () => "raw-tx",
-        }),
-      };
-    }
-    allNotes() {
-      return { notes: ["note1"], spendConditions: ["sc1"] };
-    }
-  }
-
-  class Digest {
-    constructor(value) {
-      this.value = value;
-    }
-  }
-
   return {
     Pkh: {
       single: (addr) => ({ value: addr }),
@@ -47,13 +36,10 @@ function buildWasmMock() {
       fromProtobuf: (note) => ({
         value: note,
         // 10,000 NOCK in nicks (1 NOCK = 2^16 nicks). Must exceed the domain
-        // gift (5,000 NOCK for a 4-char name like "good.nock") plus the
-        // ~100 NOCK fee buffer enforced by `useRegistrationFlow`.
+        // gift (5,000 NOCK for a 4-char name like "good.nock").
         assets: BigInt(10_000) * BigInt(65536),
       }),
     },
-    TxBuilder,
-    Digest,
   };
 }
 
@@ -105,7 +91,7 @@ describe("useRegistrationFlow", () => {
   });
 
   it("pays the treasury without attaching a memo", async () => {
-    TxBuilder.lastCall = undefined;
+    mockBuildPayment.mockClear();
     mockPostRegister.mockResolvedValue({
       status: "pending",
       name: "good.nock",
@@ -120,11 +106,12 @@ describe("useRegistrationFlow", () => {
       await result.current.registerDomain("good.nock", "addr123");
     });
 
-    expect(TxBuilder.lastCall).toHaveLength(8);
-    expect(TxBuilder.lastCall[4]).toBeUndefined();
-    expect(TxBuilder.lastCall[6]).toBe(false);
-    expect(TxBuilder.lastCall[7]).toBeUndefined();
-    expect(TxBuilder.lastCall).not.toContain("good.nock");
+    expect(mockBuildPayment).toHaveBeenCalledOnce();
+    const arg = mockBuildPayment.mock.calls[0][0];
+    expect(arg.recipient).toBe(PAYMENT_ADDRESS);
+    expect(arg.amountNicks).toBe(5000n * 65536n);
+    expect(arg.payer).toBe("addr123");
+    expect(JSON.stringify(arg, (_, value) => (typeof value === "bigint" ? value.toString() : value))).not.toContain("good.nock");
   });
 
   it("sets pending status after successful send", async () => {
