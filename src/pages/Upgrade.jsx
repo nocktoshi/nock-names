@@ -324,6 +324,9 @@ export default function Upgrade() {
 
   const migrate = useCallback(async () => {
     if (!canMigrate) return;
+    if (typeof provider?.prime === "function") {
+      await provider.prime();
+    }
 
     setMigrateStatus("working");
     setMigrateError(null);

@@ -115,6 +115,10 @@ export function useRegistrationFlow({ provider, rpcClient }) {
           return { ok: false };
         }
 
+        if (typeof provider.prime === "function") {
+          await provider.prime();
+        }
+
         setStatus(STATUSES.requesting);
         setStatusText("Creating registration request...");
         const response = await postRegister(name, address);
