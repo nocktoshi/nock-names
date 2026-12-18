@@ -39,7 +39,6 @@ const WalletConnection = ({ provider, onAccountChange }) => {
     // Check if already connected
     if (provider.isConnected && provider.accounts.length > 0) {
       const acc = provider.accounts[0];
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAccount(acc);
       onAccountChange?.(acc);
     }
@@ -83,9 +82,6 @@ const WalletConnection = ({ provider, onAccountChange }) => {
     setAccount(null);
     onAccountChange?.(null);
   };
-
-  const walletName =
-    walletType === "iris" ? "Iris" : walletType === "nock" ? "Nock Wallet" : "Rose";
 
   if (!walletType) {
     return (
